@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.gen/
+.gen-*.log
+*.log
+*.apk
+dist-artifact/
+icon-preview.png

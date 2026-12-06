@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#2b1a10">
+  <title>Food Hunt</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #2b1a10; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+    #game { position: fixed; inset: 0; }
+    #game canvas { display: block; }
+    #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #ffe9b8; font: 700 22px system-ui, sans-serif; letter-spacing: .5px; }
+  </style>
+</head>
+<body>
+  <div id="boot">Food Hunt</div>
+  <div id="game"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Food Hunt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE playful picnic game: bright, tactile, a little mischievous
+   IDEA an ant-farm cut-away: the picnic on the grass above, the colony's chambers in the soil below
+   PICTURE pixel-art food on a porcelain plate, carried off block by block by marching ants
+   COLOUR grass green and blue gingham above, warm soil brown below, sunny yellow for actions
+   TYPE Fredoka throughout, rounded like toy blocks
+   LAYOUT one column: header, picnic scene, chambers, tile stacks, boosters; soil content capped at 560px on wide screens */
+:root{color-scheme:light;--grass:#6cc163;--soil:#6b4329;--hole:#38200f;--ink:#24160d;--cream:#fff4dc;--sun:#ffcc33;--leaf:#123516;--side:max(16px,calc(50% - 280px))}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--soil);color:var(--cream);font:16px/1.4 Fredoka,ui-rounded,"Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#app{height:100%;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:8px var(--side);background:var(--grass);color:var(--leaf)}
+.ib{width:44px;height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.4);display:grid;place-items:center;flex:none}
+.ib svg{width:22px;height:22px}
+.mid{flex:1}
+.lv{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv b{font-size:19px;font-weight:600;margin-left:4px}
+.mrow{display:flex;align-items:center;gap:8px;margin-top:4px}
+.meter{flex:1;height:8px;border-radius:4px;background:rgba(18,53,22,.22);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--sun);border-radius:4px;transition:width .3s}
+#pct{font-size:13px;font-weight:600;min-width:2.6em;text-align:right;font-variant-numeric:tabular-nums}
+.sp{height:44px;min-width:52px;border:0;border-radius:14px;background:var(--leaf);color:#fff;font-weight:700;font-size:17px;flex:none}
+#hint{margin:0;padding:2px var(--side) 8px;background:var(--grass);color:var(--leaf);font-size:14px;line-height:1.35}
+#hint.gone{display:none}
+#stage{flex:1 1 auto;position:relative;min-height:200px;background:var(--grass)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-8px);background:var(--ink);color:var(--cream);padding:8px 14px;border-radius:12px;font-size:14px;width:max-content;max-width:90%;text-align:center;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.soil{background-color:var(--soil);background-image:radial-gradient(circle,rgba(0,0,0,.16) 1.5px,transparent 2.5px),radial-gradient(circle,rgba(255,214,160,.1) 1.5px,transparent 2.5px);background-size:34px 34px,47px 47px;background-position:0 0,17px 21px;border-top:8px solid #4a8a3c;padding:12px var(--side)}
+#dock{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:8px}
+.slot{height:60px;border-radius:18px;background:var(--hole);box-shadow:inset 0 4px 0 rgba(0,0,0,.35)}
+.colony{position:relative;width:100%;height:100%;border:0;border-radius:18px;background:var(--c);color:var(--tc);font-weight:700;font-size:24px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.22),inset 0 3px 0 rgba(255,255,255,.4)}
+.colony.new{animation:pop .3s ease-out}
+.colony.stuck::before{content:"";position:absolute;inset:0;border-radius:18px;background:repeating-linear-gradient(135deg,rgba(0,0,0,.22) 0 5px,transparent 5px 10px)}
+.colony b{position:relative}
+.wait{position:absolute;top:-7px;right:-5px;width:24px;height:24px;border-radius:12px;background:var(--cream);color:var(--ink);display:none;place-items:center;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.stuck .wait{display:grid}
+#supply{position:relative;margin-top:14px}
+#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#cols{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.col{display:flex;flex-direction:column;gap:8px}
+.tile{position:relative;height:52px;border:0;border-radius:15px;background:var(--c);color:var(--tc);font-weight:700;font-size:22px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.24),inset 0 3px 0 rgba(255,255,255,.4),0 3px 0 rgba(0,0,0,.3)}
+.tile b{position:relative}
+.tile.back{opacity:.5;filter:saturate(.6);transform:scale(.9)}
+.tile.mys{background:radial-gradient(circle at 28% 30%,rgba(255,255,255,.2) 0 5px,transparent 6px),radial-gradient(circle at 74% 70%,rgba(255,255,255,.14) 0 7px,transparent 8px),#7b5bd6;color:#fff}
+.tile .ch{position:absolute;top:5px;left:7px;width:16px;height:16px;opacity:.85}
+.tile.flip{animation:flip .45s ease-out}
+.empty{height:52px;border-radius:15px;border:2px dashed rgba(255,230,190,.18)}
+.more{min-height:18px;font-size:13px;text-align:center;color:#ecd3ad}
+.fresh .tile.front{animation:pulse 1.4s ease-in-out infinite}
+.grab .tile.back{opacity:1;filter:none;transform:none;outline:3px dashed var(--sun);outline-offset:2px}
+.recall .colony{outline:3px dashed var(--sun);outline-offset:2px}
+.shake{animation:shake .35s}
+#boost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.bst{height:48px;border:0;border-radius:24px;background:var(--cream);color:var(--ink);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 3px 0 rgba(0,0,0,.3);white-space:nowrap}
+.bst svg{width:22px;height:22px;flex:none}
+.bst .ct{min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--sun);font-size:13px;display:grid;place-items:center}
+.bst.on{background:var(--sun);box-shadow:0 0 0 3px #fff}
+.bst:disabled{opacity:.45;cursor:default}
+#modal{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:16px;background:rgba(26,14,6,.6)}
+#modal[hidden]{display:none}
+.card{width:100%;max-width:420px;max-height:100%;overflow:auto;background:var(--cream);color:var(--ink);border-radius:24px;padding:22px;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.card h2{margin:0 0 6px;font-size:32px;line-height:1.05;letter-spacing:-.02em}
+.card p{margin:0 0 16px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.btn{flex:1 1 140px;min-height:48px;border:0;border-radius:16px;background:#ead8b6;color:var(--ink);font-weight:600;font-size:16px;padding:0 14px}
+.btn.pri{background:var(--sun);box-shadow:0 3px 0 #c99400}
+.lvls{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px}
+.lvb{border:0;border-radius:16px;background:#f3e3c3;padding:10px 8px;display:grid;justify-items:center;gap:4px;font-weight:600;font-size:15px;color:var(--ink)}
+.lvb canvas{width:64px;height:64px;object-fit:contain;image-rendering:pixelated}
+.lvb.cur{box-shadow:0 0 0 3px var(--ink)}
+.lvb small{font-size:13px;font-weight:500;color:#6b4a2c}
+@keyframes pop{from{transform:scale(.6)}to{transform:none}}
+@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+@keyframes pulse{50%{transform:translateY(-3px)}}
+@keyframes shake{25%{translate:-5px 0}75%{translate:5px 0}}
+@media (prefers-reduced-motion:reduce){.colony.new,.tile.flip,.fresh .tile.front,.shake{animation:none}}
+@media (max-width:400px){.bst .l{display:none}.lv span{display:none}.lv b{margin:0}}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="top">
+ <button class="ib" id="menuB" aria-label="Choose a level"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
+ <div class="mid"><div class="lv"><span id="lvN">Level 1</span><b id="lvT">Strawberry</b></div><div class="mrow"><div class="meter"><i id="bar"></i></div><span id="pct">0%</span></div></div>
+ <button class="sp" id="spB" aria-label="Game speed">1×</button>
+ <button class="ib" id="rsB" aria-label="Restart level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg></button>
+</header>
+<p id="hint"></p>
+<div id="stage"><canvas id="cv" role="img" aria-label="Pixel-art food on a plate, with ants carrying it away"></canvas><div id="toast" role="status" aria-live="polite"></div></div>
+<section class="soil fresh" id="soil">
+ <div id="dock" aria-label="Chambers"></div>
+ <div id="supply"><svg id="links" aria-hidden="true"></svg><div id="cols"></div></div>
+ <div id="boost">
+  <button class="bst" id="bSlot" aria-label="Add a chamber"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="5" fill="#38200f"/><path d="M12 8.5v8M8 12.5h8" stroke="#ffcc33" stroke-width="2.6" stroke-linecap="round"/></svg><span class="l">Chamber</span><span class="ct">1</span></button>
+  <button class="bst" id="bGrab" aria-label="Grab any tile"><svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="9" rx="3" fill="#e4a564"/><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="#24160d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="l">Grab</span><span class="ct">1</span></button>
+  <button class="bst" id="bRec" aria-label="Recall a colony"><svg viewBox="0 0 24 24"><rect x="3" y="2" width="18" height="9" rx="3" fill="#e8384c"/><path d="M12 9v12M7.5 16.5 12 21l4.5-4.5" fill="none" stroke="#24160d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="l">Recall</span><span class="ct">1</span></button>
+ </div>
+</section>
+</div>
+<div id="modal" hidden></div>
+
+<script id="logic">
+const FH=(()=>{
+const PAL=[
+ {k:'K',name:'Dark',hex:'#3b2b2b',ink:'#fff'},
+ {k:'R',name:'Red',hex:'#e8384c',ink:'#fff'},
+ {k:'G',name:'Green',hex:'#3d9f4a',ink:'#fff'},
+ {k:'L',name:'Mint',hex:'#a6e3a0',ink:'#24160d'},
+ {k:'Y',name:'Yellow',hex:'#ffd23f',ink:'#24160d'},
+ {k:'P',name:'Pink',hex:'#ff8dc4',ink:'#24160d'},
+ {k:'B',name:'Blue',hex:'#3d9bff',ink:'#fff'},
+ {k:'T',name:'Tan',hex:'#e4a564',ink:'#24160d'},
+ {k:'O',name:'Golden',hex:'#f39a2e',ink:'#24160d'},
+ {k:'M',name:'Brown',hex:'#8a5232',ink:'#fff'},
+ {k:'W',name:'Cream',hex:'#fffaf0',ink:'#24160d'}];
+const CI={};PAL.forEach((p,i)=>{CI[p.k]=i;});
+const M=2;
+function shade(hex,f){const n=parseInt(hex.slice(1),16),t=f>0?255:0,k=Math.abs(f);const m=v=>Math.round(v+(t-v)*k);return`rgb(${m(n>>16)},${m(n>>8&255)},${m(n&255)})`;}
+const rng32=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+const ell=(x,y,cx,cy,rx,ry)=>((x-cx)/rx)**2+((y-cy)/ry)**2<=1;
+// rasterise a food drawing, then give it a dark outline wherever it touches empty space
+function paint(w,h,fn){
+ const a=new Array(w*h).fill(-1);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=fn(x+.5,y+.5,x,y);if(k)a[y*w+x]=CI[k];}
+ const e=(x,y)=>x<0||y<0||x>=w||y>=h||a[y*w+x]<0,o=a.slice();
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(a[y*w+x]>=0&&(e(x-1,y)||e(x+1,y)||e(x,y-1)||e(x,y+1)))o[y*w+x]=CI.K;
+ return{w,h,a:o};
+}
+const LEVELS=[
+ {name:'Strawberry',sizes:[10,15],noise:2,target:.08,mys:0,links:0,
+  hint:'Tap a front tile to send that colony out. Ants only grab blocks on the outer edge, so the food is eaten from the outside in.',
+  art:()=>paint(18,20,(x,y,gx,gy)=>{const dx=x-9;
+   if(Math.abs(dx)<1.6&&y>1&&y<4.2)return'G';
+   if(ell(x,y,9,5.2,2.4,1.5)||ell(x,y,5.6,5.6,3.2,1.3)||ell(x,y,12.4,5.6,3.2,1.3))return'G';
+   const v=(y-4.5)/16;if(v<0||v>1)return 0;
+   const hw=8.6*Math.pow(1-v,.62)*Math.min(1,(v+.12)/.3);
+   if(Math.abs(dx)>hw)return 0;
+   if(gy%3===1&&(gx+(gy%6===1?0:2))%4===0&&Math.abs(dx)<hw-1.2)return'Y';
+   return'R';})},
+ {name:'Watermelon',sizes:[5,10,15],noise:3,target:.18,mys:0,links:0,
+  hint:'Seeds sit inside the slice. A colony that can’t reach its color waits in its chamber, and that chamber stays blocked.',
+  art:()=>paint(27,14,(x,y,gx,gy)=>{const r=Math.hypot(x-13.5,y-.6);
+   if(r>13.3)return 0;if(r>11.9)return'G';if(r>10.6)return'L';
+   if(r<9.2&&r>2.5&&(gx*5+gy*7)%13===0)return'K';return'R';})},
+ {name:'Donut',sizes:[5,10,15],noise:4,target:.25,mys:.2,links:0,
+  hint:'Purple ? tiles hide their color until they reach the front. The hole only opens once ants chew a way in.',
+  art:()=>paint(24,24,(x,y,gx,gy)=>{const dx=x-12,dy=y-12,r=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+   if(r>11.4||r<3.4)return 0;
+   if(r>4.7&&r<9+.9*Math.sin(a*7)){const m=(((gx*73856093)^(gy*19349663))>>>0)%13;return m===0?'Y':m===6?'B':'P';}
+   return'T';})},
+ {name:'Burger',sizes:[5,10,15,20],noise:5,target:.35,mys:.2,links:2,
+  hint:'Tiles tied with a rope leave together. Both must be at the front, with two free chambers.',
+  art:()=>paint(26,18,(x,y,gx,gy)=>{const dx=Math.abs(x-13);
+   if(gy<8)return ell(x,y,13,8.2,12.7,7.9)?((gy%2===0&&gy>1&&(gx+gy*2)%5===0&&dx<10)?'W':'O'):0;
+   if(gy<10)return dx<=(gy===8?12.9:12.5)?'G':0;
+   if(gy===10)return dx<=12.2?'Y':0;
+   if(gy<14){if(gy===11&&gx%6===3&&dx<10)return'Y';return dx<=(gy===12?12.4:11.9)?'M':0;}
+   return dx<=(gy===17?11.2:12.3)?'O':0;})},
+ {name:'Ice cream',sizes:[5,10,15,20],noise:6,target:.45,mys:.25,links:2,
+  hint:'Bigger colonies, hidden tiles and ropes. If the chambers jam, a booster can rescue you.',
+  art:()=>paint(18,26,(x,y,gx,gy)=>{const dx=Math.abs(x-9),hw=7.3*(1-(y-16.4)/9.8);
+   if(ell(x,y,9,3,2.7,2.7))return'R';
+   if(ell(x,y,9,8.4,6.1,4.6))return'P';
+   if(ell(x,y,9,13.1,8.4,4.4)||((gy===17||gy===18)&&[3,8,13].includes(gx)&&dx<=hw))return'L';
+   if(y>16.4&&dx<=hw)return((gx+gy)%4===0||(gx-gy+40)%4===0)?'M':'T';
+   return 0;})}];
+const ARTS=LEVELS.map(l=>l.art());
+
+class Board{
+ constructor(W,H){this.W=W;this.H=H;this.cells=new Int8Array(W*H).fill(-1);this.out=new Uint8Array(W*H);this.claim=new Uint8Array(W*H);this.left=0;this.byColor=[];this.start=[];}
+ clone(){const b=Object.create(Board.prototype);Object.assign(b,{W:this.W,H:this.H,cells:this.cells.slice(),out:this.out.slice(),claim:this.claim.slice(),left:this.left,byColor:this.byColor,start:this.start.slice()});return b;}
+ // spread "outside" through empty cells: ants can walk anywhere outside
+ fill(i){const W=this.W,H=this.H,o=this.out,c=this.cells,st=[i];o[i]=1;
+  while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;
+   if(x>0&&!o[j-1]&&c[j-1]<0){o[j-1]=1;st.push(j-1);}
+   if(x<W-1&&!o[j+1]&&c[j+1]<0){o[j+1]=1;st.push(j+1);}
+   if(y>0&&!o[j-W]&&c[j-W]<0){o[j-W]=1;st.push(j-W);}
+   if(y<H-1&&!o[j+W]&&c[j+W]<0){o[j+W]=1;st.push(j+W);}}}
+ initOut(){this.out.fill(0);this.fill(0);}
+ exposed(i){const o=this.out,W=this.W;return o[i-1]||o[i+1]||o[i-W]||o[i+W];}
+ // nearest exposed, unclaimed block of colour c (lists are sorted by distance to the nest)
+ pick(c){const L=this.byColor[c];if(!L)return -1;let s=this.start[c];while(s<L.length&&this.cells[L[s]]<0)s++;this.start[c]=s;
+  for(let k=s;k<L.length;k++){const i=L[k];if(this.cells[i]>=0&&!this.claim[i]&&this.exposed(i))return i;}return -1;}
+ remove(i){const ex=this.exposed(i);this.cells[i]=-1;this.claim[i]=0;this.left--;if(ex)this.fill(i);}
+}
+
+// Between taps, every docked colony eats until nothing more of its colour is reachable.
+function settle(b,dock){let p=true;while(p){p=false;for(const d of dock)if(d.n>0){const i=b.pick(d.c);if(i>=0){b.remove(i);d.n--;p=true;}}}return dock.filter(d=>d.n>0);}
+function legal(cols,dock,slots){const free=slots-dock.length,mv=[];
+ cols.forEach((c,k)=>{const t=c[0];if(!t)return;
+  if(t.link){const pk=cols.findIndex((cc,j)=>j!==k&&cc[0]&&cc[0].link===t.link);if(pk>k&&free>=2)mv.push([k,pk]);}
+  else if(free>=1)mv.push([k]);});return mv;}
+const dockIn=(cols,dock,m)=>{for(const k of m){const t=cols[k].shift();dock.push({c:t.c,n:t.n});}};
+// Difficulty: share of random players (tapping any legal tile) who jam the nest
+function jamRate(b0,cols0,slots,n,seed){const r=rng32(seed);let jams=0;
+ for(let k=0;k<n;k++){const b=b0.clone(),cols=cols0.map(c=>c.slice());let dock=[];
+  for(;;){dock=settle(b,dock);if(b.left===0)break;const mv=legal(cols,dock,slots);if(!mv.length){jams++;break;}dockIn(cols,dock,mv[(r()*mv.length)|0]);}}
+ return jams/n;}
+// Solver: depth-first over taps, trying taps whose colour is reachable first. Proves a level can be won.
+function solve(b0,cols0,slots,limit){
+ const seen=new Set();let nodes=0;
+ const rec=(b,cols,dock)=>{
+  if(b.left===0)return true;
+  if(++nodes>limit)return false;
+  const key=cols.map(c=>c.length).join()+'|'+dock.map(d=>d.c+':'+d.n).sort().join();
+  if(seen.has(key))return false;seen.add(key);
+  const mv=legal(cols,dock,slots);
+  const sc=m=>m.reduce((s,k)=>{const t=cols[k][0];return s+(b.pick(t.c)>=0?0:100)+t.t;},0);
+  mv.sort((a,z)=>sc(a)-sc(z));
+  for(const m of mv){const b2=b.clone(),c2=cols.map(c=>c.slice()),d2=dock.map(d=>({c:d.c,n:d.n}));
+   dockIn(c2,d2,m);
+   if(rec(b2,c2,settle(b2,d2)))return true;}
+  return false;};
+ return rec(b0.clone(),cols0.map(c=>c.slice()),[]);
+}
+
+// Level generator: tiles per colour add up exactly to that colour's blocks, ordered by how deep the blocks sit, shuffled by noise.
+// It tries many layouts and keeps the solvable one whose random-player jam rate is closest to the level's target.
+const CACHE={};
+function build(li){
+ if(CACHE[li])return CACHE[li];
+ const def=LEVELS[li],art=ARTS[li],PW=art.w+2*M,PH=art.h+2*M,b=new Board(PW,PH);
+ art.a.forEach((c,i)=>{if(c>=0){b.cells[(((i/art.w)|0)+M)*PW+(i%art.w)+M]=c;b.left++;}});
+ b.initOut();
+ const nx=PW/2,ny=PH+2.4,dist=i=>Math.hypot(i%PW+.5-nx,((i/PW)|0)+.5-ny);
+ b.byColor=PAL.map(()=>[]);b.start=PAL.map(()=>0);
+ b.cells.forEach((c,i)=>{if(c>=0)b.byColor[c].push(i);});
+ b.byColor.forEach(l=>l.sort((i,j)=>dist(i)-dist(j)));
+ const layer=new Int16Array(PW*PH);
+ {const t=b.clone();let L=0;while(t.left>0){const ex=[];t.cells.forEach((c,i)=>{if(c>=0&&t.exposed(i))ex.push(i);});ex.forEach(i=>{layer[i]=L;});ex.forEach(i=>t.remove(i));L++;}}
+ const make=(seed,noise,links)=>{
+  const r=rng32(seed),tiles=[];
+  b.byColor.forEach((l0,c)=>{const l=l0.slice().sort((i,j)=>layer[i]-layer[j]||dist(i)-dist(j));let k=0;
+   while(k<l.length){const rem=l.length-k;let s=def.sizes[(r()*def.sizes.length)|0];if(s>=rem||rem-s<5)s=rem;
+    let sum=0;for(let q=k;q<k+s;q++)sum+=layer[l[q]];tiles.push({c,n:s,t:sum/s});k+=s;}});
+  tiles.forEach(t=>{t.key=t.t+(r()-.5)*2*noise;});tiles.sort((a,z)=>a.key-z.key);
+  const cols=[[],[],[],[]];tiles.forEach((t,i)=>{cols[i%4].push(t);if(i>=4&&r()<def.mys)t.mys=true;});
+  let id=0;for(let n=0;id<links&&n<80;n++){const a=(r()*3)|0,d=1+((r()*3)|0),x=cols[a][d],y=cols[a+1][d];
+   if(x&&y&&!x.link&&!y.link&&!x.mys&&!y.mys){id++;x.link=y.link=id;}}
+  return cols;};
+ let best=null,tries=0;
+ for(;tries<36;tries++){const noise=def.noise*(.25+(tries%8)*.25),c=make(li*1013+tries*7919+1,noise,def.links);
+  if(!solve(b,c,5,1500))continue;
+  const jam=jamRate(b,c,5,40,tries+11),sc=Math.abs(jam-def.target);
+  if(!best||sc<best.sc)best={c,jam,sc};if(sc<.04)break;}
+ const ok=!!best;if(!best)best={c:make(li*1013,0,0),jam:0};
+ return CACHE[li]={def,b,cols:best.c,jam:best.jam,nx,ny,total:b.left,ok,tries};
+}
+return{PAL,LEVELS,ARTS,Board,build,solve,jamRate,shade};
+})();
+</script>
+
+<script>
+{
+const {PAL,LEVELS,ARTS,build,shade}=FH;
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),stage=$('#stage'),dockEl=$('#dock'),colsEl=$('#cols'),supEl=$('#supply'),linkSvg=$('#links'),soil=$('#soil'),modalEl=$('#modal'),toastEl=$('#toast'),hintEl=$('#hint');
+const DISP=.1,SPD=8.5;
+const ANTD=PAL.map(p=>shade(p.hex,-.5));
+const ICON={
+ wait:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 2h8M4 14h8M5 2.5c0 3.5 6 3.5 6 5.5s-6 2-6 5.5M11 2.5c0 3.5-6 3.5-6 5.5s6 2 6 5.5"/></svg>',
+ chain:'<svg class="ch" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="5" width="8" height="6" rx="3"/><rect x="6.5" y="5" width="8" height="6" rx="3"/></svg>'};
+let SAVE={done:[],last:0};
+try{Object.assign(SAVE,JSON.parse(localStorage.getItem('foodhunt.v1')||'{}'));}catch(e){}
+const persist=()=>{try{localStorage.setItem('foodhunt.v1',JSON.stringify(SAVE));}catch(e){}};
+const S={li:0,speed:1,rows:3};
+let G=null,tT=0,last=0;
+
+function rrect(g,x,y,w,h,r){r=Math.min(r,w/2,h/2);g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+const oval=(g,x,y,rx,ry)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
+const free=()=>S.dock.filter(d=>!d).length;
+const partner=(k,t)=>S.cols.findIndex((c,j)=>j!==k&&c[0]&&c[0].link===t.link);
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+function load(li){
+ const L=build(li);
+ Object.assign(S,{li,L,b:L.b.clone(),cols:L.cols.map(c=>c.map(t=>({...t}))),dock:Array(5).fill(null),ants:[],parts:[],real:0,taps:0,used:0,
+  bo:{slot:1,grab:1,recall:1},mode:null,over:null,stall:0,shownPct:-1});
+ SAVE.last=li;persist();
+ $('#lvN').textContent='Level '+(li+1);$('#lvT').textContent=L.def.name;
+ hintEl.textContent=L.def.hint;hintEl.classList.remove('gone');soil.classList.add('fresh');
+ soil.classList.remove('grab','recall');
+ reveal();closeModal();layout();renderAll();
+}
+function reveal(){S.cols.forEach(c=>{if(c[0]&&c[0].mys){c[0].mys=false;c[0].flip=true;}});}
+function renderAll(){renderDock();renderSupply();renderBoost();}
+
+function renderDock(){
+ dockEl.style.setProperty('--n',S.dock.length);
+ dockEl.innerHTML=S.dock.map((d,i)=>{if(!d)return'<div class="slot"></div>';const p=PAL[d.c];
+  return`<div class="slot"><button class="colony${d.fresh?' new':''}${d.stuck?' stuck':''}" data-i="${i}" style="--c:${p.hex};--tc:${p.ink}" aria-label="${p.name} colony"><b>${d.n}</b><span class="wait" aria-hidden="true">${ICON.wait}</span></button></div>`;}).join('');
+ S.dock.forEach((d,i)=>{if(!d)return;d.fresh=false;d.el=dockEl.querySelector(`[data-i="${i}"]`);d.sh=d.n;d.st=d.stuck;});
+}
+function renderSupply(){
+ const R=S.rows;
+ colsEl.innerHTML=S.cols.map((col,k)=>{let h='';
+  for(let r=0;r<R;r++){const t=col[r];if(!t){h+='<div class="empty"></div>';continue;}
+   const p=PAL[t.c],hid=t.mys&&r>0;
+   h+=`<button class="tile ${r?'back':'front'}${hid?' mys':''}${t.flip?' flip':''}" data-k="${k}" data-r="${r}"${t.link?` data-link="${t.link}"`:''} style="--c:${p.hex};--tc:${p.ink}" aria-label="${hid?'Hidden color':p.name}, ${hid?'unknown':t.n} ants${r?', locked':''}${t.link?', tied':''}">${t.link?ICON.chain:''}<b>${hid?'?':t.n}</b></button>`;
+   t.flip=false;}
+  const more=col.length-R;return`<div class="col">${h}<div class="more">${more>0?'+'+more+' more':''}</div></div>`;}).join('');
+ drawLinks();
+}
+function drawLinks(){
+ const box=supEl.getBoundingClientRect(),m={};
+ colsEl.querySelectorAll('[data-link]').forEach(e=>{(m[e.dataset.link]=m[e.dataset.link]||[]).push(e);});
+ linkSvg.innerHTML=Object.values(m).filter(v=>v.length===2).map(v=>{
+  const [a,c]=v.map(e=>{const r=e.getBoundingClientRect();return[r.left+r.width/2-box.left,r.top+r.height/2-box.top];});
+  const l=`x1="${a[0]}" y1="${a[1]}" x2="${c[0]}" y2="${c[1]}" stroke-linecap="round"`;
+  return`<line ${l} stroke="#c8955a" stroke-width="7"/><line ${l} stroke="#f1d29c" stroke-width="3" stroke-dasharray="3 5"/>`;}).join('');
+}
+function renderBoost(){
+ const set=(id,n,on,dis)=>{const b=$(id);b.querySelector('.ct').textContent=n;b.classList.toggle('on',on);b.disabled=dis;};
+ set('#bSlot',S.bo.slot,false,S.bo.slot<1||S.dock.length>=6||S.over==='win');
+ set('#bGrab',S.bo.grab,S.mode==='grab',S.bo.grab<1&&S.mode!=='grab');
+ set('#bRec',S.bo.recall,S.mode==='recall',(S.bo.recall<1||!S.dock.some(Boolean))&&S.mode!=='recall');
+}
+function setMode(m){S.mode=m;soil.classList.toggle('grab',m==='grab');soil.classList.toggle('recall',m==='recall');renderBoost();}
+function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>toastEl.classList.remove('on'),1900);}
+function shake(el){if(!el)return;el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}
+
+function dockAdd(t,k){const i=S.dock.indexOf(null);S.dock[i]={c:t.c,n:t.n,k,cool:0,stuck:false,fresh:true};}
+function after(){S.taps++;hintEl.classList.add('gone');soil.classList.remove('fresh');reveal();renderAll();}
+function tapTile(k,r,el){
+ if(S.over)return;const col=S.cols[k],t=col[r];if(!t)return;const f=free();
+ if(S.mode==='grab'){
+  if(t.link){shake(el);return toast('Tied tiles can’t be grabbed.');}
+  if(f<1)return toast('No free chamber.');
+  col.splice(r,1);S.bo.grab--;S.used++;setMode(null);dockAdd(t,k);return after();}
+ if(S.mode==='recall')setMode(null);
+ if(r>0){shake(el);return toast('Only the front tile of a stack can move.');}
+ if(t.link){const pk=partner(k,t);
+  if(pk<0){shake(el);return toast('Its tied partner isn’t at the front yet.');}
+  if(f<2){shake(el);return toast('Tied tiles need two free chambers.');}
+  col.shift();const u=S.cols[pk].shift();dockAdd(t,k);dockAdd(u,pk);return after();}
+ if(f<1){shake(el);return toast('All chambers are busy. Wait for a colony to head out.');}
+ col.shift();dockAdd(t,k);after();
+}
+function tapColony(i){
+ const d=S.dock[i];if(!d||S.over)return;
+ if(S.mode!=='recall')return toast('Colonies leave on their own. Use Recall to send one back.');
+ S.dock[i]=null;S.cols[d.k].unshift({c:d.c,n:d.n,t:0});S.bo.recall--;S.used++;setMode(null);renderAll();
+}
+function resume(){if(S.over==='fail'){S.over=null;S.stall=0;closeModal();}}
+function canTap(){const f=free();return S.cols.some((c,k)=>{const t=c[0];if(!t)return false;return t.link?partner(k,t)>=0&&f>=2:f>=1;});}
+
+// Ants: route from the nest through outside cells only, then straighten the path where the way is clear
+function clearLine(b,a,c){const dx=c[0]-a[0],dy=c[1]-a[1],n=Math.ceil(Math.hypot(dx,dy)/.25);
+ for(let k=1;k<n;k++){const x=a[0]+dx*k/n,y=a[1]+dy*k/n;if(!b.out[(y|0)*b.W+(x|0)])return false;}return true;}
+function route(b,tg){
+ const W=b.W,N=W*b.H,prev=new Int32Array(N).fill(-1),st=(b.H-1)*W+(W>>1),q=[st];prev[st]=st;let goal=-1;
+ for(let h=0;h<q.length;h++){const j=q[h];
+  if((j===tg-1||j===tg+1||j===tg-W||j===tg+W)){goal=j;break;}
+  const x=j%W,y=(j/W)|0;
+  for(const n of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<b.H-1?j+W:-1])if(n>=0&&prev[n]<0&&b.out[n]){prev[n]=j;q.push(n);}}
+ const cells=[];if(goal>=0)for(let j=goal;;j=prev[j]){cells.push(j);if(j===st)break;}
+ const p=cells.reverse().map(j=>[j%W+.5,((j/W)|0)+.5]),sm=p.length?[p[0]]:[];
+ for(let i=0;i<p.length-1;){let j=Math.min(p.length-1,i+24);while(j>i+1&&!clearLine(b,p[i],p[j]))j--;sm.push(p[j]);i=j;}
+ return[[S.L.nx,S.L.ny],...sm,[tg%W+.5,((tg/W)|0)+.5]];
+}
+function spawn(c,tg){const p=route(S.b,tg);S.ants.push({c,tg,p,s:0,u:0,st:'out',x:p[0][0],y:p[0][1],a:-Math.PI/2,ph:Math.random()*6});}
+function step(a,dt){
+ let d=SPD*dt;
+ while(d>0&&a.s<a.p.length-1){const A=a.p[a.s],B=a.p[a.s+1],rem=Math.hypot(B[0]-A[0],B[1]-A[1])-a.u;
+  if(d<rem){a.u+=d;d=0;}else{d-=rem;a.s++;a.u=0;}}
+ const A=a.p[a.s],B=a.p[Math.min(a.s+1,a.p.length-1)],L=Math.hypot(B[0]-A[0],B[1]-A[1])||1;
+ const nx=A[0]+(B[0]-A[0])*a.u/L,ny=A[1]+(B[1]-A[1])*a.u/L,mx=nx-a.x,my=ny-a.y,mv=Math.hypot(mx,my);
+ if(mv>1e-4){let df=Math.atan2(my,mx)-a.a;df=Math.atan2(Math.sin(df),Math.cos(df));a.a+=df*Math.min(1,dt*16);}
+ a.ph+=mv*5;a.x=nx;a.y=ny;return a.s>=a.p.length-1;
+}
+function crumbs(x,y,c){for(let k=0;k<5;k++){const an=Math.random()*6.28,v=1.5+Math.random()*2.5;S.parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-2,life:.45,c});}}
+
+function tick(dt){
+ const b=S.b,busy=new Set();let ch=false;
+ for(const a of S.ants)if(a.st==='out')busy.add(a.c);
+ // a colony only counts as stuck when none of its blocks are reachable and none of its ants are still out eating
+ S.dock.forEach((d,i)=>{if(!d)return;d.cool-=dt;const t=b.pick(d.c);d.stuck=t<0&&!busy.has(d.c);
+  if(t>=0&&d.cool<=0){b.claim[t]=1;spawn(d.c,t);d.n--;d.cool=DISP;if(d.n<=0){S.dock[i]=null;ch=true;}}});
+ if(ch){renderDock();renderBoost();}
+ for(let i=S.ants.length-1;i>=0;i--){const a=S.ants[i];if(!step(a,dt))continue;
+  if(a.st==='out'){b.remove(a.tg);crumbs(a.x,a.y,a.c);a.st='back';a.p.reverse();a.s=0;a.u=0;}
+  else S.ants.splice(i,1);}
+ for(let i=S.parts.length-1;i>=0;i--){const p=S.parts[i];p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=9*dt;if(p.life<=0)S.parts.splice(i,1);}
+ if(b.left===0){if(!S.ants.length)win();return;}
+ const jam=!S.mode&&!S.ants.some(a=>a.st==='out')&&!S.dock.some(d=>d&&!d.stuck)&&!canTap();
+ S.stall=jam?S.stall+dt:0;if(S.stall>.8)fail();
+}
+
+function modal(h){modalEl.innerHTML=`<div class="card" role="dialog" aria-modal="true">${h}</div>`;modalEl.hidden=false;const f=modalEl.querySelector('.pri')||modalEl.querySelector('.btn');if(f)f.focus();}
+function closeModal(){modalEl.hidden=true;modalEl.innerHTML='';}
+function win(){
+ if(S.over)return;S.over='win';SAVE.done[S.li]=true;persist();setMode(null);
+ const lastLv=S.li===LEVELS.length-1;
+ modal(`<h2>${S.L.def.name} cleared</h2><p>${fmt(S.real)} on the clock, ${S.taps} taps, ${S.used} booster${S.used===1?'':'s'} used.${lastLv?' That was the last food in this prototype.':''}</p><div class="row">${lastLv?'<button class="btn pri" data-act="lv" data-v="0">Play from level 1</button>':'<button class="btn pri" data-act="next">Next food</button>'}<button class="btn" data-act="replay">Replay</button></div>`);
+}
+function fail(){
+ if(S.over)return;S.over='fail';
+ let h='<h2>The nest is jammed</h2><p>No colony can reach its color and no tile can move. Clearing outlines first usually opens the way.</p><div class="row">';
+ if(S.bo.slot>0&&S.dock.length<6)h+='<button class="btn pri" data-act="slot">Add a chamber</button>';
+ if(S.bo.recall>0&&S.dock.some(Boolean))h+='<button class="btn" data-act="recall">Recall a colony</button>';
+ if(S.bo.grab>0&&free()>0)h+='<button class="btn" data-act="grab">Grab a tile</button>';
+ modal(h+'<button class="btn" data-act="retry">Retry level</button></div>');
+}
+function menu(){
+ modal(`<h2>Food Hunt</h2><p>A five-level prototype. Each level’s tile order is checked by a solver, so it can always be won. The rating is how often a player tapping at random jams the nest.</p><div class="lvls">${LEVELS.map((l,i)=>`<button class="lvb${i===S.li?' cur':''}" data-act="lv" data-v="${i}"><canvas data-th="${i}"></canvas>${i+1}. ${l.name}<small>Random jam ${Math.round(build(i).jam*100)}%</small><small>${SAVE.done[i]?'Cleared':'Not cleared yet'}</small></button>`).join('')}</div><div class="row"><button class="btn" data-act="close">Back to the game</button></div>`);
+ modalEl.querySelectorAll('[data-th]').forEach(c=>{const a=ARTS[+c.dataset.th];c.width=a.w;c.height=a.h;const g=c.getContext('2d');
+  a.a.forEach((v,j)=>{if(v>=0){g.fillStyle=PAL[v].hex;g.fillRect(j%a.w,(j/a.w)|0,1,1);}});});
+}
+function closeMenu(){closeModal();if(S.over){const o=S.over;S.over=null;o==='win'?win():fail();}}
+
+// Drawing
+function sprite(hex,px){const n=Math.max(4,Math.round(px)),c=document.createElement('canvas');c.width=c.height=n;
+ const g=c.getContext('2d'),m=Math.max(.6,n*.05),r=n*.2;
+ g.fillStyle=shade(hex,-.3);rrect(g,m,m,n-2*m,n-2*m,r);g.fill();
+ g.fillStyle=hex;rrect(g,m,m,n-2*m,n-2*m-n*.15,r);g.fill();
+ g.fillStyle=shade(hex,.4);rrect(g,m+n*.16,m+n*.1,n*.4,n*.14,n*.07);g.fill();return c;}
+function paintBg(g){
+ const {W,H,cs,ox,oy}=G,b=S.L.b,bh=oy+b.H*cs+cs*.6;
+ g.fillStyle='#6cc163';g.fillRect(0,0,W,H);
+ g.fillStyle='#f8f0d8';g.fillRect(0,0,W,bh);
+ const q=Math.max(10,cs*1.6);g.fillStyle='rgba(66,133,214,.2)';
+ for(let x=W/2-q/2-Math.ceil(W/2/(2*q))*2*q;x<W;x+=2*q)g.fillRect(x,0,q,bh);
+ for(let y=0;y<bh;y+=2*q)g.fillRect(0,y,W,Math.min(q,bh-y));
+ g.fillStyle='rgba(30,60,20,.2)';g.fillRect(0,bh,W,5);
+ let s=11;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ g.strokeStyle='#58ad55';g.lineWidth=2;g.lineCap='round';g.beginPath();
+ for(let k=0,n=Math.round(W*Math.max(0,H-bh)/900);k<n;k++){const x=rnd()*W,y=bh+14+rnd()*(H-bh-14);g.moveTo(x-3,y);g.lineTo(x-5,y-6);g.moveTo(x,y);g.lineTo(x,y-8);g.moveTo(x+3,y);g.lineTo(x+5,y-6);}
+ g.stroke();
+ const px=ox+cs*.35,py=oy+cs*.35,pw=b.W*cs-cs*.7,ph=b.H*cs-cs*.7,rr=cs*1.8;
+ g.fillStyle='rgba(40,70,100,.2)';rrect(g,px,py+cs*.4,pw,ph,rr);g.fill();
+ g.fillStyle='#e8f4ef';rrect(g,px,py,pw,ph,rr);g.fill();
+ g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=Math.max(2,cs*.25);rrect(g,px+cs*.55,py+cs*.55,pw-cs*1.1,ph-cs*1.1,rr*.7);g.stroke();
+ g.strokeStyle='rgba(50,90,100,.25)';g.lineWidth=1.5;rrect(g,px,py,pw,ph,rr);g.stroke();
+ const nx=ox+S.L.nx*cs,ny=oy+S.L.ny*cs;
+ g.fillStyle='#7d522c';oval(g,nx,ny+cs*.35,cs*2.9,cs*1.35);
+ g.fillStyle='#a06d3d';oval(g,nx,ny,cs*2.4,cs*1.05);
+ g.fillStyle='#2a160b';oval(g,nx,ny,cs*1.15,cs*.55);
+ g.fillStyle='rgba(255,220,170,.4)';for(let k=0;k<10;k++){const a=rnd()*6.28,d=cs*(1.45+rnd()*.8);g.fillRect(nx+Math.cos(a)*d,ny+Math.sin(a)*d*.42,2,2);}
+}
+function layout(){
+ const r=stage.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),W=r.width,H=r.height;
+ cv.width=Math.max(1,Math.round(W*dpr));cv.height=Math.max(1,Math.round(H*dpr));
+ if(!S.L)return;const b=S.L.b;
+ const cs=Math.max(4,Math.min((W-16)/b.W,(H-10)/(b.H+4.6)));
+ G={W,H,dpr,cs,ox:(W-b.W*cs)/2,oy:Math.max(6,(H-(b.H+4.6)*cs)/2)};
+ G.bg=document.createElement('canvas');G.bg.width=cv.width;G.bg.height=cv.height;
+ const g=G.bg.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);paintBg(g);
+ G.spr=PAL.map(p=>sprite(p.hex,cs*dpr));
+ const rows=window.innerHeight<700?2:3;if(rows!==S.rows){S.rows=rows;renderSupply();}else drawLinks();
+}
+function ant(a){
+ const {cs,ox,oy}=G,s=cs*1.2,dk=ANTD[a.c];
+ ctx.save();ctx.translate(ox+a.x*cs,oy+a.y*cs);ctx.rotate(a.a);
+ ctx.strokeStyle=dk;ctx.lineCap='round';ctx.lineWidth=Math.max(1,s*.07);ctx.beginPath();
+ for(let k=-1;k<=1;k++){const bx=k*s*.1,sw=Math.sin(a.ph+k*2.1)*s*.12;
+  ctx.moveTo(bx,0);ctx.lineTo(bx+k*s*.1+sw,-s*.36);ctx.moveTo(bx,0);ctx.lineTo(bx+k*s*.1-sw,s*.36);}
+ ctx.moveTo(s*.3,-s*.04);ctx.quadraticCurveTo(s*.42,-s*.06,s*.5,-s*.2);
+ ctx.moveTo(s*.3,s*.04);ctx.quadraticCurveTo(s*.42,s*.06,s*.5,s*.2);ctx.stroke();
+ ctx.fillStyle=PAL[a.c].hex;ctx.lineWidth=Math.max(1,s*.055);
+ for(const [x,rx,ry] of[[-s*.27,s*.25,s*.18],[0,s*.12,s*.1],[s*.23,s*.13,s*.12]]){ctx.beginPath();ctx.ellipse(x,0,rx,ry,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
+ ctx.fillStyle='rgba(255,255,255,.5)';oval(ctx,-s*.31,-s*.07,s*.09,s*.045);
+ ctx.fillStyle=PAL[a.c].ink==='#fff'?'#fff':'#24160d';
+ for(const y of[-1,1]){ctx.beginPath();ctx.arc(s*.28,y*s*.06,Math.max(.8,s*.04),0,Math.PI*2);ctx.fill();}
+ if(a.st==='back')ctx.drawImage(G.spr[a.c],s*.36,-s*.21,s*.42,s*.42);
+ ctx.restore();
+}
+function draw(){
+ if(!G||!G.bg||!S.b)return;const {cs,ox,oy,dpr}=G,b=S.b,W=b.W;
+ ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(G.bg,0,0);ctx.setTransform(dpr,0,0,dpr,0,0);
+ for(let i=0;i<b.cells.length;i++){const c=b.cells[i];if(c>=0)ctx.drawImage(G.spr[c],ox+(i%W)*cs,oy+((i/W)|0)*cs,cs,cs);}
+ const z=cs*.28;
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life/.45);ctx.fillStyle=PAL[p.c].hex;ctx.fillRect(ox+p.x*cs-z/2,oy+p.y*cs-z/2,z,z);}
+ ctx.globalAlpha=1;
+ for(const a of S.ants)ant(a);
+ const pc=Math.floor(100*(1-b.left/S.L.total));
+ if(pc!==S.shownPct){S.shownPct=pc;$('#pct').textContent=pc+'%';$('#bar').style.width=pc+'%';}
+ S.dock.forEach(d=>{if(!d||!d.el)return;
+  if(d.sh!==d.n){d.sh=d.n;d.el.querySelector('b').textContent=d.n;}
+  if(d.st!==d.stuck){d.st=d.stuck;d.el.classList.toggle('stuck',d.stuck);d.el.setAttribute('aria-label',PAL[d.c].name+' colony'+(d.stuck?', waiting for a reachable block':''));}});
+}
+function loop(t){
+ const raw=last?Math.min(.05,(t-last)/1000):0;last=t;
+ if(S.L&&modalEl.hidden&&!S.over){S.real+=raw;tick(raw*S.speed);}
+ draw();requestAnimationFrame(loop);
+}
+
+colsEl.addEventListener('click',e=>{const t=e.target.closest('.tile');if(t)tapTile(+t.dataset.k,+t.dataset.r,t);});
+dockEl.addEventListener('click',e=>{const c=e.target.closest('.colony');if(c)tapColony(+c.dataset.i);});
+$('#bSlot').addEventListener('click',()=>{if(S.bo.slot<1||S.dock.length>=6)return;S.bo.slot--;S.used++;S.dock.push(null);resume();renderAll();toast('A sixth chamber is open.');});
+$('#bGrab').addEventListener('click',()=>{if(S.mode==='grab')return setMode(null);if(S.bo.grab<1)return;setMode('grab');toast('Tap any tile, even a locked one.');});
+$('#bRec').addEventListener('click',()=>{if(S.mode==='recall')return setMode(null);if(S.bo.recall<1||!S.dock.some(Boolean))return;setMode('recall');toast('Tap a colony to send it back to its stack.');});
+$('#spB').addEventListener('click',()=>{S.speed=S.speed%3+1;$('#spB').textContent=S.speed+'×';});
+$('#rsB').addEventListener('click',()=>load(S.li));
+$('#menuB').addEventListener('click',menu);
+modalEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+ if(a==='next')load(S.li+1);else if(a==='replay'||a==='retry')load(S.li);else if(a==='lv')load(+b.dataset.v);
+ else if(a==='close')closeMenu();else if(a==='slot')$('#bSlot').click();
+ else if(a==='recall'){resume();$('#bRec').click();}else if(a==='grab'){resume();$('#bGrab').click();}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!modalEl.hidden&&modalEl.querySelector('.lvls'))closeMenu();else if(S.mode)setMode(null);});
+const ro=new ResizeObserver(()=>layout());ro.observe(stage);
+
+function start(d){
+ d=d||{};S.speed=[1,2,3].includes(d.speed)?d.speed:1;$('#spB').textContent=S.speed+'×';
+ const li=Number.isInteger(d.li)?d.li:(Number.isInteger(SAVE.last)?SAVE.last:0);
+ load(Math.min(LEVELS.length-1,Math.max(0,li)));requestAnimationFrame(loop);
+}
+window.claude?.hot?.snapshot?.(()=>({li:S.li,speed:S.speed}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
