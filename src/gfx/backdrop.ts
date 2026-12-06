@@ -127,7 +127,7 @@ export function paintBackdrop(L: Lay, dpr: number): HTMLCanvasElement {
   g.strokeStyle = 'rgba(255,210,160,0.14)'; rr(g, tx, L.supY, tw, L.supH, 16); g.stroke();
   for (let k = 0; k < 4; k++) {
     const x = L.cx0 + 14 + k * (L.colW + 10);
-    g.fillStyle = 'rgba(255,220,180,0.06)'; rr(g, x - 2, L.supY + 6, L.colW + 4, L.supH - 12, 12); g.fill();
+    g.fillStyle = 'rgba(255,220,180,0.06)'; rr(g, x - 2, L.supY + 5, L.colW + 4, L.supH - 10, 12); g.fill();
   }
   return cv;
 }

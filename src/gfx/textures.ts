@@ -234,20 +234,8 @@ function icon(g: G, name: string) {
       if (name === 'sound') { g.beginPath(); g.arc(52, c, 16, -0.9, 0.9); g.stroke(); g.beginPath(); g.arc(52, c, 30, -0.85, 0.85); g.stroke(); }
       else { g.beginPath(); g.moveTo(62, 34); g.lineTo(86, 62); g.moveTo(86, 34); g.lineTo(62, 62); g.stroke(); }
       break;
-    case 'chamber':
-      g.lineWidth = 9; ell(g, 40, 54, 26, 26); g.stroke();
-      g.lineWidth = 10; g.beginPath(); g.moveTo(74, 10); g.lineTo(74, 40); g.moveTo(59, 25); g.lineTo(89, 25); g.stroke();
-      break;
-    case 'grab': {
-      // a pinching claw over a tile
-      rr(g, 18, 56, 60, 30, 9); g.fill();
-      g.lineWidth = 9; g.beginPath(); g.moveTo(c, 6); g.lineTo(c, 24); g.stroke();
-      g.beginPath(); g.moveTo(c, 24); g.quadraticCurveTo(24, 30, 28, 50); g.moveTo(c, 24); g.quadraticCurveTo(72, 30, 68, 50); g.stroke();
-      break;
-    }
-    case 'recall':
-      g.lineWidth = 11; g.beginPath(); g.moveTo(70, 80); g.lineTo(70, 44); g.arc(48, 44, 22, 0, Math.PI, true); g.lineTo(26, 58); g.stroke();
-      g.beginPath(); g.moveTo(10, 52); g.lineTo(26, 76); g.lineTo(42, 52); g.closePath(); g.fill();
+    case 'chamber': case 'grab': case 'recall':
+      boostIcon(g, name);
       break;
     case 'hourglass':
       g.lineWidth = 8; g.beginPath(); g.moveTo(24, 12); g.lineTo(72, 12); g.moveTo(24, 84); g.lineTo(72, 84); g.stroke();
@@ -263,6 +251,63 @@ function icon(g: G, name: string) {
       for (const x of [16, 46]) { g.beginPath(); g.moveTo(x, 22); g.lineTo(x + 34, c); g.lineTo(x, 74); g.closePath(); g.fill(); }
       break;
   }
+}
+
+// ---------- booster icons: full colour, never tinted ----------
+/** Shapes drawn as one sticker: a dark rim, thicker underneath, then the fill. */
+function sticker(g: G, rim: string, fill: string | CanvasGradient, parts: (() => void)[], lw = 8, drop = 3.5) {
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = lw; g.strokeStyle = rim; g.fillStyle = rim;
+  for (const dy of [drop, 0]) { g.save(); g.translate(0, dy); for (const p of parts) { p(); g.stroke(); g.fill(); } g.restore(); }
+  g.fillStyle = fill;
+  for (const p of parts) { p(); g.fill(); }
+}
+const vgrad = (g: G, y0: number, y1: number, a: string, b: string) => { const q = g.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+
+function boostIcon(g: G, name: string) {
+  const c = ICON / 2;
+  if (name === 'chamber') {
+    // a nest chamber seen from above with a plus in it: one more chamber
+    const cy = 45, R = 38, rim = '#123f7d';
+    sticker(g, rim, vgrad(g, cy - R, cy + R, '#ffffff', '#cfe2ff'), [() => ell(g, c, cy, R, R)]);
+    const hole = g.createRadialGradient(c, cy + 8, 2, c, cy, R - 9);
+    hole.addColorStop(0, '#5a361d'); hole.addColorStop(1, '#22130a');
+    g.fillStyle = hole; ell(g, c, cy, R - 9, R - 9); g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.arc(c, cy + 1.5, R - 10.5, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+    const plus = () => { g.beginPath(); g.moveTo(c - 14, cy); g.lineTo(c + 14, cy); g.moveTo(c, cy - 14); g.lineTo(c, cy + 14); };
+    g.lineCap = 'round';
+    g.lineWidth = 13.5; g.strokeStyle = '#ffd23f'; plus(); g.stroke();
+    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.moveTo(c - 13, cy - 3); g.lineTo(c - 7, cy - 3); g.moveTo(c - 3, cy - 13); g.lineTo(c - 3, cy - 8); g.stroke();
+    return;
+  }
+  if (name === 'grab') {
+    // a hand closing over a tile: thumb on one side, fingers over the top
+    const rim = '#7a3d00';
+    sticker(g, rim, vgrad(g, 62, 88, '#fff4c2', '#ffd45e'), [() => rr(g, 15, 62, 66, 25, 9)], 7);
+    g.fillStyle = 'rgba(255,255,255,0.7)'; rr(g, 21, 65.5, 54, 6, 3); g.fill();
+    const fw = 10.6, fx = [28, 39.8, 51.6, 63.4], fb = [64, 71, 69, 61];
+    sticker(g, rim, vgrad(g, 6, 70, '#ffffff', '#ffe9d2'), [
+      () => { g.save(); g.translate(33, 33); g.rotate(2.02); rr(g, -5.8, -5.8, 37, 11.6, 5.8); g.restore(); },  // thumb
+      () => rr(g, 28, 6, 46, 38, 15),                                                                          // back of the hand
+      ...fx.map((x, k) => () => rr(g, x, 26, fw, fb[k] - 26, fw / 2)),                                          // fingers
+    ], 7, 3);
+    g.strokeStyle = rim; g.lineWidth = 2.6; g.lineCap = 'round';
+    for (let k = 1; k < 4; k++) { const x = fx[k] - 0.6; g.beginPath(); g.moveTo(x, 41); g.lineTo(x, Math.min(fb[k - 1], fb[k]) - 3); g.stroke(); }
+    return;
+  }
+  // recall: a U-turn back down to the stack
+  const rim = '#3c1a6b', fill = vgrad(g, 16, 80, '#ffffff', '#e6d6ff');
+  const shaft = () => { g.beginPath(); g.moveTo(68, 76); g.lineTo(68, 43); g.arc(47, 43, 21, 0, Math.PI, true); g.lineTo(26, 52); };
+  const head = () => { g.beginPath(); g.moveTo(7, 50); g.lineTo(45, 50); g.lineTo(26, 77); g.closePath(); };
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = rim; g.fillStyle = rim;
+  for (const dy of [3.5, 0]) {
+    g.save(); g.translate(0, dy);
+    g.lineWidth = 22; shaft(); g.stroke();
+    g.lineWidth = 8; head(); g.stroke(); g.fill();
+    g.restore();
+  }
+  g.strokeStyle = fill; g.fillStyle = fill;
+  g.lineWidth = 14; shaft(); g.stroke();
+  head(); g.fill();
 }
 
 function star(g: G, on: boolean) {

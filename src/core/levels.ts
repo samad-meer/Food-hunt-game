@@ -13,6 +13,7 @@ export type Tag = '' | 'Hard' | 'Super hard';
 export interface LevelDef {
   n: number; name: string; tag: Tag;
   target: number;   // wanted share of sensible players (reachable colours first) who jam
+  careful: number;  // wanted share of careful players (one tap of look-ahead) who jam
   mys: number;      // chance a tile behind the front is a ? tile
   links: number;    // tied pairs
   slots: number;    // nest chambers
@@ -34,11 +35,11 @@ const HINTS: Record<number, string> = {
   1: 'Tap the front tile of a stack. Its ants eat that colour from the outside in.',
   2: 'The dark outline is always outside. Clearing it first opens the food up.',
   3: 'Dimmed tiles wait behind the front one. Plan which colour you’ll need next.',
-  4: 'Only five chambers. A colony that can’t reach its colour blocks one until it can.',
+  4: 'Only three chambers. A colony that can’t reach its colour blocks one until it can.',
   6: '? tiles stay hidden until they reach the front of their stack.',
   11: 'Roped tiles leave together: both must be at the front, with two chambers free.',
-  40: 'Only four chambers in this one. Every tap counts.',
-  50: 'The final basket, with four chambers. Good luck!',
+  40: 'A packed bento and only three chambers. Every tap counts.',
+  50: 'The final basket. Good luck!',
 };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -52,11 +53,15 @@ export const LEVELS: LevelDef[] = FOODS.map((f, i) => {
       : TIPS[n % TIPS.length]);
   return {
     n, name: f.name, tag, hint,
-    target: n <= 4 ? 0 : sup ? clamp(0.62 + 0.3 * t, 0, 0.92)
-      : clamp(0.04 + 0.55 * t + (hard ? 0.22 : 0) - (after ? 0.08 : 0), 0.02, 0.8),
+    target: n <= 4 ? 0 : sup ? clamp(0.75 + 0.2 * t, 0, 0.95)
+      : clamp(0.08 + 0.6 * t + (hard ? 0.25 : 0) - (after ? 0.08 : 0), 0.04, 0.9),
+    // what makes a level hard for people who think ahead: Super hard beats a
+    // careful player most of the time, Hard about a third to half of the time
+    careful: n <= 4 ? 0 : sup ? clamp(0.55 + 0.3 * t, 0, 0.85)
+      : hard ? 0.3 + 0.25 * t : clamp(0.03 + 0.2 * t - (after ? 0.03 : 0), 0, 0.25),
     mys: n < 6 ? 0 : 0.08 + 0.34 * t,
     links: n < 11 ? 0 : Math.min(5, 1 + Math.floor(5 * t)),
-    slots: n === 40 || n === 50 ? 4 : 5,
+    slots: 3,
     tiles: Math.round((12 + 28 * t) * (sup ? 1.3 : hard ? 1.15 : 1)),
     noise: 1.5 + 8 * t + (hard ? 2 : 0) + (sup ? 4 : 0),
   };
@@ -126,39 +131,44 @@ export function makeCols(i: number, seed: number, noise: number): Tile[][] {
   return cols;
 }
 
-export interface GenResult { cols: Tile[][]; jam: number; rand: number; solved: boolean; tries: number }
+export interface GenResult { cols: Tile[][]; jam: number; careful: number; rand: number; solved: boolean; tries: number }
 
 /**
- * Deal many candidate levels, rank them by how close their sensible-player jam
- * rate is to the target, then take the first that re-measures close and that the
- * solver can actually win.
+ * Deal many candidate levels and rank them by how close their jam rates are to
+ * the targets: the careful player's (weighted double: it is what an attentive
+ * person feels) and the sensible player's. Then take the first candidate that
+ * re-measures close and that the solver can actually win.
  */
-export function generate(i: number, o: { tries: number; plays: number; limit: number }): GenResult {
+export function generate(i: number, o: { tries: number; plays: number; limit: number; accept?: (cols: Tile[][]) => boolean }): GenResult {
   const def = LEVELS[i], { b } = base(i), S = def.slots;
   const noiseOf = (tr: number) => def.noise * (0.25 + (tr % 16) * 0.3), seedOf = (tr: number) => i * 1013 + tr * 7919 + 1;
+  const score = (sm: number, cf: number) => 2 * Math.abs(cf - def.careful) + Math.abs(sm - def.target);
   const cand: { tr: number; sc: number }[] = [];
   for (let tr = 0; tr < o.tries; tr++) {
-    const sm = jamRate(b, makeCols(i, seedOf(tr), noiseOf(tr)), S, Math.max(12, o.plays >> 2), tr + 5, true);
-    cand.push({ tr, sc: Math.abs(sm - def.target) });
+    const cols = makeCols(i, seedOf(tr), noiseOf(tr));
+    const sm = jamRate(b, cols, S, Math.max(12, o.plays >> 2), tr + 5, true);
+    const cf = jamRate(b, cols, S, Math.max(10, o.plays >> 3), tr + 6, 'careful');
+    cand.push({ tr, sc: score(sm, cf) });
   }
   cand.sort((p, q) => p.sc - q.sc);
   let best: GenResult | null = null, bestSc = 9, checked = 0;
   for (const c of cand) {
-    if (checked >= 30 || bestSc < 0.04) break;
+    if (checked >= (o.accept ? 80 : 30) || bestSc < 0.06) break;
     const cols = makeCols(i, seedOf(c.tr), noiseOf(c.tr));
-    const jam = jamRate(b, cols, S, o.plays, c.tr + 11, true), sc = Math.abs(jam - def.target);
+    const jam = jamRate(b, cols, S, o.plays, c.tr + 11, true), careful = jamRate(b, cols, S, o.plays >> 1, c.tr + 12, 'careful');
+    const sc = score(jam, careful);
     checked++;
-    if (sc >= bestSc || !solve(b, cols, S, o.limit)) continue;
-    best = { cols, jam, rand: jamRate(b, cols, S, o.plays, c.tr + 13), solved: true, tries: c.tr }; bestSc = sc;
+    if (sc >= bestSc || !solve(b, cols, S, o.limit) || (o.accept && !o.accept(cols))) continue;
+    best = { cols, jam, careful, rand: jamRate(b, cols, S, o.plays, c.tr + 13), solved: true, tries: c.tr }; bestSc = sc;
   }
-  return best ?? { cols: makeCols(i, i * 1013, 0), jam: 0, rand: 0, solved: false, tries: -1 };
+  return best ?? { cols: makeCols(i, i * 1013, 0), jam: 0, careful: 0, rand: 0, solved: false, tries: -1 };
 }
 
-/** Baked format: { s: art signature, j: sensible-player jam, r: random jam, c: 4 stacks of [colour, count, mystery, link] }. */
-export interface Baked { s: string; j: number; r: number; c: number[][][] }
+/** Baked format: { s: art signature, j: sensible-player jam, k: careful-player jam, r: random jam, c: 4 stacks of [colour, count, mystery, link] }. */
+export interface Baked { s: string; j: number; k?: number; r: number; c: number[][][] }
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export const pack = (i: number, g: GenResult): Baked => ({
-  s: artSig(base(i).art), j: r3(g.jam), r: r3(g.rand),
+  s: artSig(base(i).art), j: r3(g.jam), k: r3(g.careful), r: r3(g.rand),
   c: g.cols.map(col => col.map(t => [t.c, t.n, t.mys ? 1 : 0, t.link ?? 0])),
 });
 

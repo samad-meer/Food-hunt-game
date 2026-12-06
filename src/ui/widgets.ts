@@ -4,6 +4,8 @@ import { sfx } from '../sfx';
 
 export interface Btn {
   c: Phaser.GameObjects.Container;
+  /** holds the icon and label; it sinks with the face when pressed */
+  inner: Phaser.GameObjects.Container;
   label?: Phaser.GameObjects.Text;
   icon?: Phaser.GameObjects.Image;
   setEnabled(on: boolean): void;
@@ -31,7 +33,7 @@ export function button(s: Phaser.Scene, x: number, y: number, w: number, h: numb
   };
   const inner = s.add.container(0, 0);
   c.add([g, inner]);
-  const out: Btn = { c, setEnabled: v => { enabled = v; draw(); c.setAlpha(v ? 1 : 0.75); }, setColors: (f, k) => { face = f; dark = k; draw(); } };
+  const out: Btn = { c, inner, setEnabled: v => { enabled = v; draw(); c.setAlpha(v ? 1 : 0.75); }, setColors: (f, k) => { face = f; dark = k; draw(); } };
   const size = o.size ?? Math.min(22, h * 0.42);
   if (o.icon) {
     const isz = h * (o.iconScale ?? 0.56);
@@ -57,6 +59,41 @@ export function button(s: Phaser.Scene, x: number, y: number, w: number, h: numb
 }
 
 /** A small rounded label such as "Hard". */
+/**
+ * Draws the eye to a button: it pops in, then breathes gently, a band of light
+ * sweeps across its face every couple of seconds and its icon nudges forward.
+ * Everything stops when the button is destroyed.
+ */
+export function attention(s: Phaser.Scene, b: Btn, w: number, h: number, delay = 0) {
+  const c = b.c, r = Math.min(h / 2, 16), bw = h * 0.42, slant = 0.45, live: Phaser.Tweens.Tween[] = [];
+  const g = s.add.graphics();
+  b.inner.addAt(g, 0);
+  // the light band, clipped to the rounded face row by row
+  const shine = (p: number) => {
+    g.clear();
+    g.fillStyle(0xffffff, 0.38);
+    for (let y = -h / 2 + 2; y < h / 2 - 2; y += 2) {
+      const dy = Math.max(0, Math.abs(y + 1) - (h / 2 - r)), inset = dy > 0 ? r - Math.sqrt(Math.max(0, r * r - dy * dy)) : 0;
+      const x0 = Math.max(-w / 2 + inset + 2, p - bw / 2 - y * slant), x1 = Math.min(w / 2 - inset - 2, p + bw / 2 - y * slant);
+      if (x1 > x0) g.fillRect(x0, y, x1 - x0, 2);
+    }
+  };
+  const sweep = { p: -w };
+  c.setScale(0);
+  live.push(s.tweens.add({
+    targets: c, scale: 1, delay, duration: 420, ease: 'Back.easeOut',
+    onComplete: () => {
+      live.push(s.tweens.add({ targets: c, scale: 1.05, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+      live.push(s.tweens.add({
+        targets: sweep, p: { from: -w / 2 - bw * 2, to: w / 2 + bw * 2 }, duration: 700, delay: 250, repeat: -1, repeatDelay: 1700,
+        ease: 'Sine.easeInOut', onUpdate: () => shine(sweep.p),
+      }));
+      if (b.icon) live.push(s.tweens.add({ targets: b.icon, x: b.icon.x + 4, duration: 260, yoyo: true, repeat: -1, repeatDelay: 1400, ease: 'Quad.easeOut' }));
+    },
+  }));
+  c.once('destroy', () => live.forEach(t => t.remove()));
+}
+
 export function chip(s: Phaser.Scene, x: number, y: number, label: string, color: number, size = 13) {
   const t = txt(s, 0, 0, label, size, { weight: '700' });
   const w = t.width + size * 1.3, h = size * 1.75, g = s.add.graphics();

@@ -92,30 +92,26 @@ const DEFS: Def[] = [
       return body;
     };
   })()],
-  ['Lemon', 24, 20, (() => {
-    const peel = pool(mat('Y', 'E', 'Q', 'W')), juice = pool(mat('Y', 'E', 'Q')), lf = mat('G', 'N', 'F');
-    const A = -0.3, ca = cos(A), sa = sin(A), CX = 10, CY = 8.2, L = 8.2, W = 5.2;
-    const SX = 17.8, SY = 14.3;
+  ['Lemon', 26, 20, (() => {
+    // drawn like the classic lemon icon: one bright oval, tilted, with a pointed
+    // nipple at the blossom end, leaves at the stem end and a dimpled peel
+    const peel = pillow(mat('Y', 'E', 'Q', 'W'), 3.5), lf = pillow(mat('G', 'G', 'F'), 1.6);
+    const A = -0.42, ca = cos(A), sa = sin(A), CX = 12.2, CY = 11, L = 9.6, W = 6.6;
+    const pores = [[8, 9], [11, 13.5], [14.5, 9.5], [16.5, 13], [10, 16], [6.5, 13.5], [13, 6.8], [18.5, 9.6]];
     return (x: number, y: number) => {
-      // the cut half in front: rind, white pith, six juicy wedges
-      const r = dist(x, y, SX, SY);
-      if (r < 5.6) {
-        if (r > 4.85) return peel(1);
-        if (r > 4.25 || r < 0.65) return 'W';
-        const a = Math.atan2(y - SY, x - SX) + 0.3, k = ((a + PI) / (2 * PI)) * 6, f = k - Math.floor(k);
-        if (f < 0.08 || f > 0.92) return 'W';
-        return juice(Math.floor(k));
+      const l = leafy(x, y, 19.6, 4.2, 3.6, 1.9, -1.05, lf) || leafy(x, y, 22.4, 7, 2.6, 1.5, -0.25, lf); if (l) return l;
+      const u = (x - CX) * ca + (y - CY) * sa, v = -(x - CX) * sa + (y - CY) * ca, e = 1 - (u / L) ** 2;
+      let inside = e > 0 && abs(v) <= W * Math.sqrt(e);
+      if (!inside) {
+        // the nipple (longer, blossom end) and the stem nub
+        const ext = u < 0 ? 2.4 : 1.3, t = (abs(u) - L * 0.8) / (L * 0.2 + ext);
+        inside = t > 0 && t < 1 && abs(v) < (u < 0 ? 1.55 : 1.4) * Math.sqrt(1 - t * t);
       }
-      // a leaf at the far tip
-      const l = leafy(x, y, 19.5, 4, 2.7, 1.8, -0.95, lf); if (l) return l;
-      // the whole lemon: an oval with a pointed nub at each end
-      const u = (x - CX) * ca + (y - CY) * sa, v = -(x - CX) * sa + (y - CY) * ca;
-      if ((u / L) ** 2 + (v / W) ** 2 <= 1) return peel(0);
-      const t = abs(u) - L * 0.86;
-      if (t > 0 && t < 2.5 && abs(v) < 1.5 * (1 - t / 2.7)) return peel(0);
-      return 0;
+      if (!inside) return 0;
+      for (const [px, py] of pores) if (dist(x, y, px, py) < 0.45) return [peel, 'E'];
+      return peel;
     };
-  })(), 1.35],
+  })(), 1.25],
   ['Fried egg', 20, 18, (() => {
     const white = ground(pillow(cream, 2.2)), yolk = mat('Y', 'E', 'O', 'W');
     return (x: number, y: number) => {
@@ -384,17 +380,30 @@ const DEFS: Def[] = [
       return dough;
     };
   })()],
-  ['Macaron', 24, 18, (() => {
-    const top = mat('P', 'W', 'H', 'W'), bot = pinkM, fill = pillow(cream, 1.5);
-    return (x: number, y: number) => {
-      if (ell(x, y, 12, 7.2, 11.4, 6.4) && y < 7.2) return top;
-      if (ell(x, y, 12, 11, 11.2, 6.4) && y > 11) return bot;
-      if (y >= 7.2 && y < 8.3 && abs(x - 12) < 11.3) return [top, Math.floor(x * 1.3) % 2 ? 'H' : 'P'];
-      if (y >= 8.3 && y < 9.9 && abs(x - 12) < 10.6) return fill;
-      if (y >= 9.9 && y < 11 && abs(x - 12) < 11) return [bot, Math.floor(x * 1.3) % 2 ? 'H' : 'P'];
-      return 0;
+  ['Macaron', 32, 23, (() => {
+    // Drawn cell by cell (render scale 1), seen from the side and a little from
+    // above: a tall glossy dome, both shells' ruffled "feet" sticking out past a
+    // band of buttercream, and a shallower bottom shell curving into shade.
+    // Colours are placed by hand: the palette has one pink and one rose, so the
+    // engine's own shading would paint the lit side cream-white.
+    const CX = 16, N = 2.4;
+    const sup = (x: number, y: number, cy: number, rx: number, ry: number) => (abs(x - CX) / rx) ** N + (abs(y - cy) / ry) ** N;
+    return (x: number, y: number, gx: number, gy: number) => {
+      const dx = x - CX, ad = abs(dx);
+      if (gy < 10) {                                                                // top shell
+        const v = sup(x, y, 10, 13.8, 9.7);
+        if (v > 1) return 0;
+        if (dx < -1.5 && gy >= 2 && gy <= 6 && v > 0.42 && v < 0.62) return 'W';    // the shine follows the dome
+        if (gy === 2 && (gx === 16 || gx === 17)) return 'W';
+        return dx > 0 && sup(x + 3.4, y + 2.2, 10, 13.8, 9.7) > 0.93 ? 'H' : 'P';   // the side away from the light
+      }
+      if (gy < 12) return ad > 15.2 ? 0 : gy === 11 || gx % 2 ? 'H' : 'P';          // its foot: a ruffle, then its shadow
+      if (gy < 15) return ad > 13.2 ? 0 : gy === 12 ? 'E' : 'W';                     // buttercream, shaded under the shell
+      if (gy < 17) return ad > 15.2 ? 0 : (gx + gy) % 2 ? 'H' : 'P';                 // the bottom shell's foot, in the light
+      if (sup(x, y, 16.5, 13.8, 6.6) > 1) return 0;                                 // bottom shell
+      return sup(x + 2.2, y + 1.7, 16.5, 13.8, 6.6) > 0.8 ? 'H' : 'P';
     };
-  })()],
+  })(), 1],
   ['Burger', 26, 18, (() => {
     const bun = mat('O', 'Y', 'M', 'E'), lettuce = lime, cheese = yelM, patty = pillow(mat('C', 'M', 'K'), 1.6), bot = pillow(oraM, 1.8);
     const seeds = [[7, 3.2], [11, 2], [15, 2.4], [19, 3.4], [9, 5.4], [13.2, 4.8], [17.2, 5.6], [5, 5.8], [21, 6]];
@@ -422,20 +431,40 @@ const DEFS: Def[] = [
     if (H(x, y) % 31 === 0) return [yel, 'M'];
     return yel;
   }],
-  ['Cake slice', 26, 20, (() => {
-    const frost = pillow(pinkM, 2), sponge = pool(pillow(tan, 1.5)), cr = pillow(cream, 1), jam = pillow(redM, 1), berry = mat('R', 'R', 'D', 'W');
-    return (x: number, y: number) => {
-      if (ell(x, y, 13, 3.4, 2.6, 2.9)) return (Math.floor(x * 1.4) + Math.floor(y * 1.4)) % 3 === 0 && y > 2.6 ? [berry, 'E'] : berry;
-      if (ell(x, y, 13, 0.9, 1.9, 0.8)) return leaf;
-      if (!rect(x, y, 1.5, 5, 24.5, 19.5)) return 0;
-      if (y < 7.6 || (y < 9.6 && (Math.floor(x) % 5 === 2 || Math.floor(x) % 5 === 3) && y < 7.6 + (x % 2) * 2)) return frost;
-      if (y < 10.2) return sponge(0);
-      if (y < 11.4) return jam;
-      if (y < 14) return sponge(1);
-      if (y < 15.2) return cr;
-      return y < 18.4 ? sponge(2) : pillow(caraM, 1);
+  ['Cake slice', 28, 22, (() => {
+    // a wedge seen from above, tip to the lower left: pink-frosted top with a
+    // strawberry on cream, the flat cut face in plain bands (sponge, cream with
+    // strawberry, sponge), and the rounded outer side showing on the right
+    const top = pillow(mat('P', 'W', 'H'), 1.7), side = pillow(mat('H', 'P', 'D'), 1.6);
+    const berry = mat('R', 'R', 'D', 'W'), dollop = mat('W', 'W', 'P');
+    const Ax = 2, Ay = 13.5, Bx = 15, By = 3, Cx = 22, Cy = 11, h = 7.5, sx = 17.5, sy = 4.2, r = 3.3;
+    const TOP = [Ax, Ay];   // tip, then the outer edge from B round to C
+    for (let k = 0; k <= 12; k++) { const t = k / 12, u = 1 - t; TOP.push(u * u * Bx + 2 * u * t * 29 + t * t * Cx, u * u * By + 2 * u * t * 4 + t * t * Cy); }
+    return (x: number, y: number, gx: number, gy: number) => {
+      const dy = y - sy;
+      if (seg(x, y, sx, sy - r, sx + 0.6, sy - r - 1.5) < 0.5) return 'G';
+      if (leafy(x, y, sx - r * 0.55, sy - r * 0.8, r * 0.65, 0.85, 0.55, leaf) || leafy(x, y, sx + r * 0.55, sy - r * 0.8, r * 0.65, 0.85, -0.55, leaf)
+        || ell(x, y, sx, sy - r * 0.95, r * 0.5, r * 0.32)) return 'G';
+      if (ell(x, y, sx, sy, r * (dy > 0 ? 1 - 0.5 * (dy / (r * 1.05)) ** 1.6 : 1), r * 1.05))
+        return (gx + 2 * gy) % 5 === 0 && dy > -r * 0.55 ? [berry, 'E'] : berry;
+      if (ell(x, y, sx, 7.6, 3.5, 1.3) || ell(x, y, sx, 6.8, 2.3, 1)) return dollop;
+      if (poly(x, y, TOP)) return top;
+      if (x >= Ax && x <= Cx) {
+        const u = (x - Ax) / (Cx - Ax), v = (y - Ay - (Cy - Ay) * u) / h;
+        if (v >= 0 && v <= 1) {
+          if (v < 0.13) return 'P';
+          if (v >= 0.42 && v < 0.62) {
+            for (const k of [0.15, 0.45, 0.75]) if (dist(x, y, Ax + k * (Cx - Ax), Ay + (Cy - Ay) * k + 0.52 * h) < 1.15) return 'R';
+            return 'W';
+          }
+          return H(x, y) % 13 === 0 ? 'E' : 'Y';
+        }
+      }
+      // the outer side: the top's outline swept straight down
+      for (let t = 0.25; t <= h; t += 0.25) if (poly(x, y - t, TOP)) return side;
+      return 0;
     };
-  })()],
+  })(), 1.25],
   ['Milkshake', 20, 30, (() => {
     const shake = pillow(pinkM, 3), glass = pillow(sky, 1), puff = pool(cream), cherry = red, straw = pillow(cream, 1), base = pillow(sky, 1.5);
     return (x: number, y: number) => {
@@ -469,17 +498,38 @@ const DEFS: Def[] = [
     };
   })()],
   ['Croissant', 28, 18, (() => {
-    const sg = pool(mat('O', 'E', 'M', 'W'));
-    // segments from the middle out: [cx, cy, rx, ry, angle]; the middle one sits on top
-    const S: number[][] = [[14, 7.6, 4.6, 6.2, 0], [8.8, 9, 3.8, 5.4, -0.5], [19.2, 9, 3.8, 5.4, 0.5], [4.6, 11.4, 2.9, 4.1, -0.95], [23.4, 11.4, 2.9, 4.1, 0.95], [1.9, 14.4, 1.7, 2.6, -1.25], [26.1, 14.4, 1.7, 2.6, 1.25]];
-    return (x: number, y: number) => {
-      for (let k = 0; k < S.length; k++) {
-        const [cx, cy, rx, ry, a] = S[k];
-        if (rell(x, y, cx, cy, rx, ry, a)) return sg(k);
-      }
-      return 0;
+    // A horn of pastry bent into a crescent and wrapped in rolls, in polar
+    // coordinates about (14, 22): th 0 is straight up, u runs across the horn
+    // (-1 inner edge, +1 outer edge), a along one roll (-1..1). The rolls are
+    // lit here as soft rings; the engine's dome shading made them look faceted.
+    const END = 1.18, B = [0, 0.22, 0.5, 0.8, END], LN = Math.hypot(0.45, 0.62, 0.64);
+    const polar = (x: number, y: number) => {
+      const dx = x - 14, dy = 22 - y, r = Math.hypot(dx, dy), th = Math.atan2(dx, dy), at = abs(th);
+      const Rs = 15 - 1.2 * th * th, hw = 6 * Math.max(0, 1 - (at / END) ** 2) ** 1.2 + 0.9;
+      return { r, th, at, hw, u: (r - Rs) / (hw * (r < Rs ? 0.78 : 1)) };
     };
-  })()],
+    const along = (th: number, at: number, k: number) => k === 0 ? th / B[1] : (at - (B[k] + B[k + 1]) / 2) / ((B[k + 1] - B[k]) / 2);
+    // each roll is a little thinner where it meets the next: the bumpy outline
+    const pinch = (k: number, a: number) => (k === 3 && a > 0 ? 1 : 1 - 0.13 * a * a);
+    const z = (x: number, y: number, k: number) => {
+      const q = polar(x, y), a = Math.max(-1, Math.min(1, along(q.th, q.at, k))), u = Math.max(-0.97, Math.min(0.97, q.u / pinch(k, a)));
+      return q.hw * pinch(k, a) * Math.sqrt(1 - u * u) * (1 - 0.35 * a * a);
+    };
+    return (x: number, y: number) => {
+      const q = polar(x, y);
+      if (q.at > END) return 0;
+      // roll boundaries bulge towards the tips: each roll overlaps the next one out
+      const edge = (j: number) => B[j] + 0.1 * Math.max(0, 1 - q.u * q.u);
+      let k = 0;
+      while (k < 3 && q.at > edge(k + 1)) k++;
+      const a = along(q.th, q.at, k), u = q.u / pinch(k, a);
+      if (abs(u) > 1) return 0;
+      if (k > 0 && (q.at - edge(k)) * q.r < 0.9) return 'C';
+      const e = 0.25, gx = (z(x + e, y, k) - z(x - e, y, k)) / (2 * e), gy = (z(x, y + e, k) - z(x, y - e, k)) / (2 * e);
+      const I = (0.45 * gx + 0.62 * gy + 0.64) / Math.hypot(gx, gy, 1) / LN;
+      return I > 0.965 && abs(u) < 0.6 ? 'E' : I > 0.84 ? 'Y' : I > 0.27 ? 'O' : 'M';
+    };
+  })(), 1.25],
   ['Pancakes', 26, 24, (() => {
     const cake = pool(pillow(mat('T', 'A', 'M'), 1.4)), syrup = mat('M', 'T', 'C', 'A'), butterM = pillow(butter, 1.2), plate = pillow(sky, 1.2);
     // syrup drips: [x, length]

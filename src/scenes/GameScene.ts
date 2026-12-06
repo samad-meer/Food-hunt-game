@@ -7,7 +7,7 @@ import { layout, podPos, tilePos, type Lay } from '../gfx/layout';
 import { paintBackdrop } from '../gfx/backdrop';
 import { BLK, BLK_D, ensureThumb } from '../gfx/textures';
 import { C, DPR, txt } from '../ui/theme';
-import { button, chip, panel, type Btn } from '../ui/widgets';
+import { attention, button, chip, panel, type Btn } from '../ui/widgets';
 import { persist, save } from '../save';
 import { sfx } from '../sfx';
 import { solvePath } from '../core/solver';
@@ -138,12 +138,20 @@ export class GameScene extends Phaser.Scene {
   buildBoard() {
     const { cs, bx, by } = this.L, b = this.S.b, W = b.W;
     this.blocks = new Array(b.cells.length).fill(null);
-    const h = cs * (BLK + BLK_D) / BLK;
+    // The renderer snaps each sprite's position to whole pixels. With blocks
+    // placed at bx + n * cs that left a hairline gap (the plate showing through)
+    // every few cells whenever cs wasn't a whole number. So the blocks sit on a
+    // whole-number grid, one cell = BLK, inside a container that carries the
+    // scale: snapping can then move a block by half a screen pixel at most, and
+    // each block overlaps the next by more than that.
+    const k = cs / BLK, ov = Math.max(0.35, 0.6 / DPR) / k;
+    const board = this.add.container(bx, by).setScale(k);
+    this.lBoard.add(board);
     for (let i = 0; i < b.cells.length; i++) {
       const c = b.cells[i];
       if (c < 0) continue;
-      const img = this.add.image(bx + (i % W) * cs, by + ((i / W) | 0) * cs, 'blk', String(c)).setOrigin(0).setDisplaySize(cs + 0.35, h + 0.35);
-      this.lBoard.add(img); this.blocks[i] = img;
+      const img = this.add.image((i % W) * BLK, ((i / W) | 0) * BLK, 'blk', String(c)).setOrigin(0).setDisplaySize(BLK + ov, BLK + BLK_D + ov);
+      board.add(img); this.blocks[i] = img;
     }
   }
 
@@ -421,7 +429,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- boosters
   buildBoosters() {
-    const L = this.L, y = L.boostY + L.boostH / 2 - 8, sp = Math.min(110, L.cw / 3.3);
+    const L = this.L, s = L.boost, y = L.boostY + 1 + s / 2, sp = Math.min(110, L.cw / 3.3);
     const defs: [Boost, string, string, number, number][] = [
       ['slot', 'chamber', 'Chamber', C.blue, C.blueDark],
       ['grab', 'grab', 'Grab', C.orange, C.orangeDark],
@@ -430,13 +438,14 @@ export class GameScene extends Phaser.Scene {
     defs.forEach(([k, icon, label, col, dark], n) => {
       const x = L.W / 2 + (n - 1) * sp;
       const ring = this.add.graphics();
-      ring.lineStyle(4, 0xffe066, 1); ring.strokeCircle(x, y, 33); ring.setVisible(false);
-      const b = button(this, x, y, 56, 56, { icon, color: col, dark, radius: 28, iconScale: 0.6, onClick: () => this.useBoost(k) });
-      const lbl = txt(this, x, y + 42, label, 12, { color: '#ffe3b0', weight: '700' });
+      ring.lineStyle(3.5, 0xffe066, 1); ring.strokeCircle(x, y + 2, s / 2 + 5); ring.setVisible(false);
+      const b = button(this, x, y, s, s, { icon, color: col, dark, radius: s / 2, iconScale: 0.78, onClick: () => this.useBoost(k) });
+      b.icon!.y -= 1;   // the icon art carries its own shadow underneath
+      const lbl = txt(this, x, y + s / 2 + 13, label, 11, { color: '#ffe3b0', weight: '700' });
       const bg = this.add.graphics();
-      bg.fillStyle(C.red, 1); bg.fillCircle(0, 0, 11); bg.lineStyle(2, 0xffffff, 1); bg.strokeCircle(0, 0, 11);
-      const num = txt(this, 0, -1, '1', 13, { weight: '700' });
-      const badge = this.add.container(x + 22, y - 22, [bg, num]);
+      bg.fillStyle(C.red, 1); bg.fillCircle(0, 0, 9.5); bg.lineStyle(2, 0xffffff, 1); bg.strokeCircle(0, 0, 9.5);
+      const num = txt(this, 0, -1, '1', 12, { weight: '700' });
+      const badge = this.add.container(x + s * 0.4, y - s * 0.38, [bg, num]);
       this.lUi.add([ring, b.c, lbl, badge]);
       this.boosts[k] = { b, badge, num, ring, x, y };
       this.tweens.add({ targets: ring, alpha: { from: 1, to: 0.35 }, duration: 450, yoyo: true, repeat: -1 });
@@ -570,17 +579,30 @@ export class GameScene extends Phaser.Scene {
 
   openStart() {
     this.paused = true;
-    const d = this.S.L.def, L = this.L, w = Math.min(330, L.cw - 30), h = 360;
-    const card = this.openModal('start', w, h, d.tag === 'Super hard' ? C.red : d.tag === 'Hard' ? C.orange : C.green, `Level ${d.n}`);
-    card.add(txt(this, 0, -h / 2 + 42, d.name, 26, { color: '#3b2414', weight: '700' }));
-    const th = this.thumb(card, -38, w * 0.55, 120);
-    this.tweens.add({ targets: th, y: th.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    if (d.tag) card.add(chip(this, 0, 40, d.tag === 'Hard' ? 'Hard level' : 'Super hard level', d.tag === 'Hard' ? C.orange : C.red, 13));
+    const d = this.S.L.def, L = this.L, w = Math.min(330, L.cw - 30);
     const tiles = this.S.cols.reduce((s, c) => s + c.length, 0);
-    card.add(txt(this, 0, d.tag ? 68 : 52, `${this.S.L.total} blocks · ${tiles} tiles · ${d.slots} chambers`, 13, { color: '#8a5a35', weight: '600' }));
-    card.add(txt(this, 0, d.tag ? 104 : 92, d.hint, 14, { color: '#3b2414', weight: '500', wrap: w - 50 }));
-    const play = button(this, 0, h / 2 - 40, 170, 50, { label: 'Play', icon: 'play', size: 22, onClick: () => { this.closeModal(); this.paused = false; } });
+    // lay the card out top to bottom, measuring the hint first so the card grows
+    // to fit it and the Play button never sits on the text
+    const hint = txt(this, 0, 0, d.hint, 14, { color: '#3b2414', weight: '500', wrap: w - 50 });
+    const thumbH = Math.min(120, L.H * 0.16), btnH = 50;
+    let y = 30;                                     // running top edge, from the card's top
+    const nameY = y + 12; y += 38;
+    const thumbY = y + thumbH / 2; y += thumbH + 14;
+    const chipY = y + 12; if (d.tag) y += 32;
+    const statY = y + 8; y += 24;
+    const hintY = y + 4 + hint.height / 2; y += 4 + hint.height + 20;
+    const btnY = y + btnH / 2; y += btnH + 26;
+    const h = y, top = -h / 2;
+    const card = this.openModal('start', w, h, d.tag === 'Super hard' ? C.red : d.tag === 'Hard' ? C.orange : C.green, `Level ${d.n}`);
+    card.add(txt(this, 0, top + nameY, d.name, 26, { color: '#3b2414', weight: '700' }));
+    const th = this.thumb(card, top + thumbY, w * 0.55, thumbH);
+    this.tweens.add({ targets: th, y: th.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (d.tag) card.add(chip(this, 0, top + chipY, d.tag === 'Hard' ? 'Hard level' : 'Super hard level', d.tag === 'Hard' ? C.orange : C.red, 13));
+    card.add(txt(this, 0, top + statY, `${this.S.L.total} blocks · ${tiles} tiles · ${d.slots} chambers`, 13, { color: '#8a5a35', weight: '600' }));
+    hint.setY(top + hintY); card.add(hint);
+    const play = button(this, 0, top + btnY, 170, btnH, { label: 'Play', icon: 'play', size: 22, onClick: () => { this.closeModal(); this.paused = false; } });
     card.add(play.c);
+    attention(this, play, 170, btnH, 260);
   }
 
   onWin() {
